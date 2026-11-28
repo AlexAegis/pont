@@ -266,7 +266,8 @@ for example on a conflict, the package keeps its links. pont deletes the
 `.tarhash` of the module, so `-I` and `-O` no longer list it. `-i` and `-o`
 select it only as a dependency of a module that they select. A later run that
 selects the module tries it again. A deprecated module is tried again only
-with `-f`.
+with `-f`. pont runs the other modules, then exits with 1 when a module failed,
+such as on a failed stow or script, or a syntax error in its `.condition`.
 
 > The `.tarhash` file marks a module installed.
 

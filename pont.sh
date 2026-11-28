@@ -348,6 +348,7 @@ expanded_presets=
 entries_selected=
 final_module_list=
 expand_abstract_only=
+failed_modules=0
 
 # Read once here: under sudo, pont calls sudo in subshells, which lose the value
 [ ! "$SUDO_USER" ] || read_sudo_flavor
@@ -1587,10 +1588,12 @@ update_modules() {
 
 		# Source env
 		source_modules_envs "$1"
+		[ "$group_result" = 0 ] || module_failed
 
 		update_scripts_in_module=$(scripts_of_kind_in_module "$1" update |
 			sort_script_names)
 		execute_scripts_for_module "$1" "$update_scripts_in_module"
+		[ "$group_result" = 0 ] || module_failed
 		shift
 	done
 }
@@ -1625,6 +1628,7 @@ remove_modules() {
 		else
 			source_user_envs_of_module "$1"
 		fi
+		[ "$group_result" = 0 ] || module_failed
 
 		# Only run the remove scripts with -rr, a single r just unstows
 		if [ "$remove_count" -ge 2 ] && [ "$module_applies" ]; then
@@ -1632,6 +1636,7 @@ remove_modules() {
 			remove_scripts_in_module=$(scripts_of_kind_in_module "$1" \
 				remove | sort_script_names)
 			execute_scripts_for_module "$1" "$remove_scripts_in_module"
+			[ "$group_result" = 0 ] || module_failed
 		else
 			log_info "Soft remove $1"
 		fi
@@ -1727,6 +1732,10 @@ stow_failed() {
 	# Fails the module like a failed install script, so pont deletes its hash
 	log_error "stow failed for package $1"
 	total_result=$((${total_result:-0} + 1))
+}
+
+module_failed() {
+	failed_modules=$((failed_modules + 1))
 }
 
 stow_package() {
@@ -1970,6 +1979,7 @@ check_module_condition() {
 log_module_condition_skip() {
 	if [ "$condition_status" = 2 ]; then
 		log_error "Syntax error in the condition of $1. Skipping. $condition"
+		module_failed
 	else
 		log_info "Condition on $1 failed. Skipping. $condition"
 	fi
@@ -2017,6 +2027,7 @@ execute_modules() {
 
 			if [ "${PONT_FORCE_FLAG:-0}" != 1 ] && is_deprecated "$1"; then
 				log_warning "$1 is deprecated"
+				[ "$total_result" = 0 ] || module_failed
 				shift
 				continue
 			fi
@@ -2051,12 +2062,14 @@ execute_modules() {
 				hash_module "$1"
 			else
 				log_error "Installation failed $1"
+				module_failed
 				[ "${PONT_DRY_FLAG:-0}" = 1 ] || [ ! -e "$(hashfile_of "$1")" ] ||
 					rm "$(hashfile_of "$1")"
 			fi
 
 		else
 			log_info "$1 is already installed and no changes are detected"
+			[ "$total_result" = 0 ] || module_failed
 		fi
 		shift
 	done
@@ -2262,3 +2275,4 @@ execute_queue $execution_queue
 [ "$PONT_CLEAN_SYMLINKS" = 1 ] && action_clean_symlinks
 
 set +a
+[ "$failed_modules" = 0 ] || exit 1
