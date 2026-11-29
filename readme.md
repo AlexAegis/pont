@@ -145,8 +145,8 @@ alexaegis/pont
 Autocompletions will list all presets, tags and modules when triggered. When
 typing a `-`, triggering the autocompletion will list all flags. The lists come
 from `pont -A`, `pont -P` and `pont -T`, so the shell has to find `pont`, as a
-command on the path or as a function. Like every run of pont, these source the
-pontrc files, so a completion in a folder runs the `./.pontrc` there.
+command on the path or as a function. Like every run of pont, these source your
+user pontrc files.
 
 ## Usage
 
@@ -158,15 +158,17 @@ a tag!
 ### Configuration
 
 It does not require any configuration, but most things can be configured
-through a `pontrc` file which is read from every common configuration directory
-in this order:
+through a `pontrc` file which is read from every common user configuration
+directory in this order:
 
 ```sh
 ${XDG_CONFIG_HOME:-"$HOME/.config"}/pont/pontrc
 ${XDG_CONFIG_HOME:-"$HOME/.config"}/pontrc
 $HOME/.pontrc
-./.pontrc
 ```
+
+Pass `--config-file <FILE>` to source another `pontrc` file after those user
+files. `--help` and `--version` exit before sourcing any `pontrc` file.
 
 The configuration file is a standard shell script and will be simply sourced
 in `pont` after the defaults have been set but before the flags have been set

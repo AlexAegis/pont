@@ -2,9 +2,7 @@
 set -e
 # shellcheck disable=SC1091
 . ./test/env.sh
-# This test tries to install the `systemd` module on a systemd system
-# being a systemd system is enforced by mocking the is_installed function
-# in the .pontrc file
+rc="$PONT_TARGET/non-wsl.pontrc"
 # shellcheck disable=SC2016
 echo '
 is_installed() {
@@ -13,11 +11,9 @@ is_installed() {
 	fi
 	command -v "$1" 2>/dev/null 1>/dev/null
 }
-' >.pontrc
-result=$(./pont.sh -q systemd)
-rm .pontrc
+' >"$rc"
+result=$(./pont.sh --config-file "$rc" -q systemd)
 
-# Assertions
 sync
 [ "$result" = "systemd script" ] ||
 	fail "Result is empty, systemd script did not run!"

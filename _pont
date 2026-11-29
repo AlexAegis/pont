@@ -72,6 +72,7 @@ function _pont {
 	   '(-b --skip-base)'{-b,--skip-base}'[Skip the base modules when expanding selection (Only useful before the -e flag).]' \
 	   '(-f --force)'{-f,--force}'[Ignores hashfiles. To avoid accidentally installing large dependency trees, this automatically turns on --expand-none. Expansion can be changed after.]' \
 	   '(-c --config)'{-c,--config}'[Instead of the selection in the argument list, select entries in a TUI with whiptail.]' \
+	   '*--config-file=[Source another pontrc file after the user config files.]:config file:_files' \
 	   '--root[Enables root privileged script execution. On by default.]' \
 	   '(-R --skip-root)'{-R,--skip-root}'[Disables root privileged script execution. Also skips the scripts that require a package manager, unless --package-manager-scripts is set.]' \
 	   '--package-manager-scripts[Enables scripts that require a package manager. Without this flag or --skip-package-manager-scripts, they follow --root and --skip-root.]' \

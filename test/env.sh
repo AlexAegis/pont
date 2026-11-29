@@ -15,8 +15,6 @@ export PONT_PRESETS_HOME="$script_dir/presets"
 export PONT_TEMPLATE_HOME="$script_dir/template"
 export PONT_TARGET="$script_dir/target"
 export PONT_BASE_MODULES=
-# Keep the pontrc in the config folder of the user who runs the tests out of
-# them. pont still reads ~/.pontrc and ./.pontrc.
 export XDG_CONFIG_HOME="$script_dir/target/config"
 # Names of the variables above, for sudo --preserve-env
 test_variables=DOTFILES_HOME,PONT_MODULES_HOME,PONT_PRESETS_HOME
