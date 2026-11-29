@@ -314,47 +314,82 @@ export ubuntu
 fedora=$(if [ "$distribution" = 'Fedora' ]; then echo 1; fi)
 export fedora
 
-# Config file sourcing
-# shellcheck source=/dev/null
-[ -e "$XDG_CONFIG_HOME/pont/pontrc" ] && . "$XDG_CONFIG_HOME/pont/pontrc"
-# shellcheck source=/dev/null
-[ -e "$XDG_CONFIG_HOME/pontrc" ] && . "$XDG_CONFIG_HOME/pontrc"
-# shellcheck source=/dev/null
-[ -e "$user_home/.pontrc" ] && . "$user_home/.pontrc"
-# shellcheck disable=SC1091
-[ -e "./.pontrc" ] && . "./.pontrc"
-
-case $PONT_HASH_HOME in
-	'' | /*) ;;
-	*)
-		echo "PONT_HASH_HOME has to be an absolute path: $PONT_HASH_HOME" >&2
-		exit 1
-		;;
-esac
-
 set +a
 
-# Inner variables that are not allowed to be changed using pontrc
-all_modules=
-all_presets=
-all_installed_modules=
-all_outdated_modules=
-all_deprecated_modules=
-all_tags=
-yank_target=
-sudo_flavor=
-resolved=
-expanded_presets=
-entries_selected=
-final_module_list=
-expand_abstract_only=
-failed_modules=0
+_pont_active_tmp=
+cleanup_active_tmp() {
+	[ "$_pont_active_tmp" ] && rm -rf -- "$_pont_active_tmp"
+	_pont_active_tmp=
+}
+trap 'trap "" HUP INT TERM; cleanup_active_tmp' EXIT
+trap 'trap "" HUP INT TERM; cleanup_active_tmp; exit 1' HUP INT TERM
 
-# Read once here: under sudo, pont calls sudo in subshells, which lose the value
-[ ! "$SUDO_USER" ] || read_sudo_flavor
+source_config_file() {
+	_scf_path=$1
+	_scf_pwd=$PWD
+	case $- in *e*) _scf_e=1 ;; *) _scf_e= ;; esac
+	case $- in *u*) _scf_u=1 ;; *) _scf_u= ;; esac
+	case $- in *f*) _scf_f=1 ;; *) _scf_f= ;; esac
+	set --
+	unset IFS
+	set -a
+	# shellcheck source=/dev/null
+	. "$_scf_path"
+	set +a
+	if [ "$_scf_e" ]; then set -e; else set +e; fi
+	if [ "$_scf_u" ]; then set -u; else set +u; fi
+	if [ "$_scf_f" ]; then set -f; else set +f; fi
+	cd "$_scf_pwd" || true
+}
 
-# Newline separated list of actions. Used to preserve order of flags
-execution_queue=
+load_config_files() {
+	for _lcf_file in "$@"; do
+		_lcf_path=$_lcf_file
+		case $_lcf_path in
+			*/*) ;;
+			*) _lcf_path="./$_lcf_path" ;;
+		esac
+		if [ ! -f "$_lcf_path" ] || [ ! -r "$_lcf_path" ]; then
+			die "Invalid config file: $_lcf_file"
+		fi
+	done
+	for _lcf_default in "$XDG_CONFIG_HOME/pont/pontrc" \
+		"$XDG_CONFIG_HOME/pontrc" "$user_home/.pontrc"; do
+		[ -e "$_lcf_default" ] && source_config_file "$_lcf_default"
+	done
+	for _lcf_file in "$@"; do
+		_lcf_path=$_lcf_file
+		case $_lcf_path in
+			*/*) ;;
+			*) _lcf_path="./$_lcf_path" ;;
+		esac
+		source_config_file "$_lcf_path"
+	done
+	_pont_active_tmp=
+	case $PONT_HASH_HOME in
+		'' | /*) ;;
+		*)
+			echo "PONT_HASH_HOME has to be an absolute path: $PONT_HASH_HOME" >&2
+			exit 1
+			;;
+	esac
+	all_modules=
+	all_presets=
+	all_installed_modules=
+	all_outdated_modules=
+	all_deprecated_modules=
+	all_tags=
+	yank_target=
+	sudo_flavor=
+	resolved=
+	expanded_presets=
+	entries_selected=
+	final_module_list=
+	expand_abstract_only=
+	failed_modules=0
+	execution_queue=
+	[ ! "$SUDO_USER" ] || read_sudo_flavor
+}
 
 ## Internal functions
 
@@ -654,6 +689,8 @@ show_help() {
                                  Expansion can be changed after.
 -c --config                   -- Instead of the selection in the argument
                                  list, select entries in a TUI with whiptail.
+--config-file <FILE>          -- Source another pontrc file after
+                                 the user config files.
 --root                        -- Enables root privileged script execution.
                                  On by default.
 -R, --skip-root               -- Disables root privileged script execution.
@@ -910,8 +947,38 @@ _args_with_params='-l
 -Y
 --yank-expanded
 --rename
+--config-file
 '
 # TODO: --rename second argument is not handled
+
+prescan_args() {
+	while [ $# -gt 0 ]; do
+		case $1 in
+			-h | -\? | --help) show_help ;;
+			-V | --version)
+				show_version
+				exit 0
+				;;
+			--config-file)
+				if [ "$config_files" ]; then
+					config_files="$config_files
+$2"
+				else
+					config_files=$2
+				fi
+				shift
+				;;
+			-l | --log | --log-level | -t | --target | -y | --yank | -Y | --yank-expanded)
+				shift
+				;;
+			--rename)
+				[ $# -gt 1 ] && shift
+				[ $# -gt 1 ] && shift
+				;;
+		esac
+		shift
+	done
+}
 
 interpret_args() {
 	while [ $# -gt 0 ]; do
@@ -1000,6 +1067,7 @@ interpret_args() {
 				enqueue "action_expand_none"
 				;;
 			-c | --config) PONT_CONFIG_FLAG=1 ;;
+			--config-file) shift ;;
 			--root) PONT_ROOT_FLAG=1 ;;
 			-R | --skip-root) PONT_ROOT_FLAG=0 ;;
 			--package-manager-scripts)
@@ -1099,13 +1167,16 @@ has_tag() {
 }
 
 in_preset() {
-	# returns every entry in a preset
+	case $1 in
+		'' | */* | . | ..) return 0 ;;
+	esac
 	find "$PONT_PRESETS_HOME" -mindepth 1 \
 		-name "$(literal_pattern "$1$PONT_PRESET_EXTENSION")" \
 		-type f -exec awk "$awk_print_normalized_lines" {} +
 }
 
 get_clashes() {
+	is_module_name "$1" || return 0
 	if [ -f "$PONT_MODULES_HOME/$1/$PONT_CLASHFILE_NAME" ]; then
 		awk "$awk_print_normalized_lines" \
 			"$PONT_MODULES_HOME/$1/$PONT_CLASHFILE_NAME"
@@ -1113,6 +1184,7 @@ get_clashes() {
 }
 
 get_dependencies() {
+	is_module_name "$1" || return 0
 	if [ -f "$PONT_MODULES_HOME/$1/$PONT_DEPENDENCIESFILE_NAME" ]; then
 		awk "$awk_print_normalized_lines" \
 			"$PONT_MODULES_HOME/$1/$PONT_DEPENDENCIESFILE_NAME"
@@ -1349,6 +1421,266 @@ hashfile_of() {
 	fi
 }
 
+# shellcheck disable=SC2016
+awk_dump_environ='
+function encode(s,    i, c, out) {
+	out = ""
+	for (i = 1; i <= length(s); i++) {
+		c = substr(s, i, 1)
+		if (c == "\\") out = out "\\\\"
+		else if (c == "\n") out = out "\\n"
+		else if (c == "\r") out = out "\\r"
+		else out = out c
+	}
+	return out
+}
+BEGIN {
+	for (name in ENVIRON) {
+		if (name == "LC_ALL" || name == "__pont_lc_set" ||
+			name == "__pont_lc_val") continue
+		if (name !~ /^[A-Za-z_][A-Za-z0-9_]*$/) continue
+		printf "%s=%s\n", name, encode(ENVIRON[name])
+	}
+	if (ENVIRON["__pont_lc_set"] != "") {
+		printf "LC_ALL=%s\n", encode(ENVIRON["__pont_lc_val"])
+	}
+}'
+
+# shellcheck disable=SC2016
+awk_diff_environ='
+function decode(s,    i, c, out) {
+	out = ""
+	for (i = 1; i <= length(s); i++) {
+		c = substr(s, i, 1)
+		if (c == "\\" && i < length(s)) {
+			i++
+			c = substr(s, i, 1)
+			if (c == "n") out = out "\n"
+			else if (c == "r") out = out "\r"
+			else out = out c
+		} else {
+			out = out c
+		}
+	}
+	return out
+}
+function sh_quote(s,    i, c, out) {
+	out = "\047"
+	for (i = 1; i <= length(s); i++) {
+		c = substr(s, i, 1)
+		if (c == "\047") out = out "\047\\\047\047"
+		else out = out c
+	}
+	return out "\047"
+}
+function skip_var(n, v) {
+	return n !~ /^[A-Za-z_][A-Za-z0-9_]*$/ ||
+		n ~ /^(LD_|_RLD|DYLD_|SUDO_|BASH_|ZSH_|GAWK_|PERL|PYTHON|RUBY|MALLOC_|TERMINFO|awk_|__pont_)/ ||
+		n ~ /^(ENV|GLIBC_TUNABLES|TAR_OPTIONS|TAPE|GREP_OPTIONS|POSIXLY_CORRECT|EXECIGNORE|RSH)$/ ||
+		n ~ /^(JAVA_TOOL_OPTIONS|NODE_OPTIONS|PROMPT_COMMAND)$/ ||
+		n ~ /^(GCONV_PATH|GETCONF_DIR|LOCPATH|NLSPATH|NIS_PATH|HOSTALIASES|RESOLV_HOST_CONF|CDPATH|GLOBIGNORE|AWKPATH|AWKLIBPATH|TMPDIR|TZDIR)$/ ||
+		n ~ /^(FPATH|MODULE_PATH|ZDOTDIR|NULLCMD|READNULLCMD|TMPPREFIX|TMPSUFFIX|TERMCAP|TERMPATH|PATH_LOCALE|LOCALDOMAIN|RES_OPTIONS)$/ ||
+		n ~ /^(SHELLOPTS|BASHOPTS|BASHPID|KSH_VERSION|ARGC|TTYIDLE|zsh_eval_context|status)$/ ||
+		n ~ /^(path|fpath|cdpath|mailpath|manpath|module_path|fignore|psvar|argv|pipestatus)$/ ||
+		n ~ /^(GROUPS|FUNCNAME|HISTCMD|MACHTYPE|OSTYPE|HOSTTYPE|ERRNO|TMOUT|SRANDOM)$/ ||
+		n ~ /^(PWD|OLDPWD|_|SHLVL|IFS|PPID|UID|EUID|GID|EGID|LINENO|RANDOM|SECONDS|OPTIND|OPTARG|OPTERR)$/ ||
+		n ~ /^(PIPESTATUS|EPOCHSECONDS|EPOCHREALTIME|PS1|PS2|PS4|USER|LOGNAME|HOME)$/ ||
+		n ~ /^_(pont|esm|sus|ssu|cps|ec|svv|cwl|lcf|scf|pa|dy|im|pt|cs|sp|atf|ht|srpm|wscf|rsk|sokim|wnsf|cscf|wuscf|dee|ee|wrs|ac|ale|gap)_/ ||
+		n ~ /^(_globbing_paused|_args_with_params|HASH_COMMAND|_hashfile|_module|fresh_hash|script_condition)$/ ||
+		n ~ /^(C_RESET|C_RED|C_GREEN|C_YELLOW|C_BLUE|C_CYAN|DOTFILES_HOME|PONT_TARGET|PONT_MODULES_HOME|PONT_PRESETS_HOME|PONT_TEMPLATE_HOME)$/ ||
+		n ~ /^(PONT_HASH_HOME|PONT_HASHFILE_NAME|PONT_ROOT_FLAG|PONT_PACKAGE_MANAGER_SCRIPTS_FLAG|PONT_PACKAGE_MANAGERS|PONT_DRY_FLAG)$/ ||
+		n ~ /^(PONT_FORCE_FLAG|PONT_SCRIPTS_ENABLED|PONT_MAKE_ENABLED|PONT_CLEAN_SYMLINKS|PONT_FIX_PERMISSIONS|PONT_CONFIG_FLAG)$/ ||
+		n ~ /^(PONT_NO_BASE_FLAG|PONT_BASE_MODULES|PONT_PRESET_EXTENSION|PONT_DEPRECATIONFILE_NAME|PONT_DEPENDENCIESFILE_NAME)$/ ||
+		n ~ /^(PONT_CONDITIONFILE_NAME|PONT_CLASHFILE_NAME|PONT_TAGSFILE_NAME|PONT_LOG_LEVEL|PONT_DEFAULT_EXPANSION_ACTION)$/ ||
+		n ~ /^(old_hash|new_hash|condition|condition_status|module_applies|remove_count|script_kind|group|action|base_module|old_ifs)$/ ||
+		n ~ /^(env_scripts_in_module|init_scripts_in_module|scripts_in_module|groups_in_module|group_scripts|group_scripts_to_run|group_scripts_without_fallback|group_fallback_scripts|update_scripts_in_module|remove_scripts_in_module)$/ ||
+		n ~ /^(all_modules|all_presets|all_installed_modules|all_outdated_modules|all_deprecated_modules|all_tags|yank_target|sudo_flavor|resolved|expanded_presets|entries_selected|final_module_list|expand_abstract_only|failed_modules|execution_queue|group_result|total_result|user_home|config_files|script_location|script|result|root_script|script_privilege|script_condition_file_status|stow_mode|stow_condition|yank_preset_files|preset|preset_name|preset_file|preset_file_name)$/ ||
+		(n ~ /^(PATH|SHELL|MAKEFLAGS|GNUMAKEFLAGS|MFLAGS)$/ && is_sudo) ||
+		(n == "PATH" && v == "") ||
+		v ~ /^\(\)/ ||
+		(n ~ /^(COLORTERM|LANG|LANGUAGE|LINGUAS|TERM|LC_.*)$/ && v ~ /[\/%]/) ||
+		(n == "TZ" && (v ~ /\.\./ || (v ~ /^:?\// && v !~ /^:?\/usr\/share\/zoneinfo\//)))
+}
+BEGIN {
+	section = 0
+	old_count = 0
+	new_count = 0
+	bad_line = 0
+}
+$0 == "=" {
+	section++
+	next
+}
+section == 0 {
+	idx = index($0, "=")
+	if (idx > 1 && substr($0, 1, idx - 1) ~ /^[A-Za-z_][A-Za-z0-9_]*$/) {
+		old[substr($0, 1, idx - 1)] = idx < length($0) ? substr($0, idx + 1) : ""
+		old_count++
+	} else {
+		bad_line = 1
+	}
+	next
+}
+section == 1 {
+	idx = index($0, "=")
+	if (idx > 1 && substr($0, 1, idx - 1) ~ /^[A-Za-z_][A-Za-z0-9_]*$/) {
+		new[substr($0, 1, idx - 1)] = idx < length($0) ? substr($0, idx + 1) : ""
+		new_count++
+	} else {
+		bad_line = 1
+	}
+	next
+}
+{
+	bad_line = 1
+}
+END {
+	if (bad_line || section != 2 || old_count == 0 || new_count == 0) {
+		exit 2
+	}
+	for (name in new) {
+		val = decode(new[name])
+		if (skip_var(name, val)) continue
+		if (!(name in old) || old[name] != new[name]) {
+			printf "%s=%s\nexport %s\n", name, sh_quote(val), name
+		}
+	}
+	for (name in old) {
+		if (skip_var(name, "")) continue
+		if (!(name in new)) {
+			printf "unset %s\n", name
+		}
+	}
+}'
+
+source_user_script() {
+	_ssu_script=$1
+	if [ "$SUDO_USER" ] && [ "$(id -u)" = 0 ]; then
+		_ssu_root=$(TMPDIR=/tmp mktemp -d /tmp/pont-env.XXXXXX) || return 1
+		_ssu_root=$(cd "$_ssu_root" && pwd) || {
+			rm -rf -- "$_ssu_root"
+			return 1
+		}
+		_pont_active_tmp=$_ssu_root
+		chmod 711 "$_ssu_root" || {
+			cleanup_active_tmp
+			return 1
+		}
+		_ssu_dir="$_ssu_root/work"
+		if ! mkdir -m 700 -- "$_ssu_dir" || ! chown "$SUDO_USER" "$_ssu_dir"; then
+			cleanup_active_tmp
+			return 1
+		fi
+	elif [ "$SUDO_USER" ] && [ -w /tmp ]; then
+		_ssu_dir=$(TMPDIR=/tmp mktemp -d /tmp/pont-env.XXXXXX) || return 1
+		_ssu_dir=$(cd "$_ssu_dir" && pwd) || {
+			rm -rf -- "$_ssu_dir"
+			return 1
+		}
+		_pont_active_tmp=$_ssu_dir
+	else
+		_ssu_dir=$(mktemp -d "${TMPDIR:-/tmp}/pont-env.XXXXXX") || return 1
+		_ssu_dir=$(cd "$_ssu_dir" && pwd) || {
+			rm -rf -- "$_ssu_dir"
+			return 1
+		}
+		_pont_active_tmp=$_ssu_dir
+	fi
+	_ssu_before="$_ssu_dir/before"
+	_ssu_after="$_ssu_dir/after"
+	# shellcheck disable=SC2016
+	_ssu_child='
+		__pont_ssu_s=$1
+		__pont_ssu_before=$2
+		__pont_ssu_after=$3
+		__pont_ssu_awk_prog=$4
+		__pont_ssu_awk=$(command -v awk)
+		__pont_ssu_mv=$(command -v mv)
+		__pont_ssu_rm=$(command -v rm)
+		if [ -z "$__pont_ssu_awk" ] || [ -z "$__pont_ssu_mv" ] ||
+			[ -z "$__pont_ssu_rm" ]; then
+			printf "Missing helper for sourced script: awk, mv or rm\n" >&2
+			exit 1
+		fi
+		readonly __pont_ssu_s __pont_ssu_before __pont_ssu_after \
+			__pont_ssu_awk_prog __pont_ssu_awk __pont_ssu_mv __pont_ssu_rm
+		if [ ! -r "$__pont_ssu_s" ]; then
+			printf "Script not readable: %s\n" "$__pont_ssu_s" >&2
+			exit 1
+		fi
+		if ! /bin/sh -n "$__pont_ssu_s"; then
+			exit 1
+		fi
+		(
+			unset GAWK_PERSIST_FILE GAWK_READ_TIMEOUT GAWK_STACKSIZE \
+				AWKPATH AWKLIBPATH POSIXLY_CORRECT
+			__pont_lc_set="${LC_ALL+1}" __pont_lc_val="${LC_ALL-}" LC_ALL=C \
+				"$__pont_ssu_awk" "$__pont_ssu_awk_prog" \
+				>"$__pont_ssu_before.tmp"
+		) &&
+			"$__pont_ssu_mv" "$__pont_ssu_before.tmp" "$__pont_ssu_before" || {
+			"$__pont_ssu_rm" -f "$__pont_ssu_before.tmp"
+			exit 1
+		}
+		__pont_ssu_run() {
+			set --
+			unset IFS
+			set -a
+			. "$__pont_ssu_s"
+		}
+		__pont_ssu_run
+		set -- "$?"
+		set +e +u +f +a +C
+		unset IFS GAWK_PERSIST_FILE GAWK_READ_TIMEOUT GAWK_STACKSIZE \
+			AWKPATH AWKLIBPATH POSIXLY_CORRECT LD_PRELOAD LD_LIBRARY_PATH
+		"$__pont_ssu_rm" -f -- "$__pont_ssu_after.tmp"
+		__pont_lc_set="${LC_ALL+1}" __pont_lc_val="${LC_ALL-}" LC_ALL=C \
+			"$__pont_ssu_awk" "$__pont_ssu_awk_prog" \
+			>"$__pont_ssu_after.tmp" &&
+			"$__pont_ssu_mv" "$__pont_ssu_after.tmp" "$__pont_ssu_after" || {
+			"$__pont_ssu_rm" -f "$__pont_ssu_after.tmp"
+			exit 1
+		}
+		exit "$1"
+	'
+	_ssu_status=0
+	if [ "$SUDO_USER" ]; then
+		condition_as_user -c "$_ssu_child" sh "$_ssu_script" \
+			"$_ssu_before" "$_ssu_after" "$awk_dump_environ" ||
+			_ssu_status=$?
+	else
+		/bin/sh -c "$_ssu_child" sh "$_ssu_script" \
+			"$_ssu_before" "$_ssu_after" "$awk_dump_environ" ||
+			_ssu_status=$?
+	fi
+	# shellcheck disable=SC2016
+	_ssu_reader='
+		[ -f "$1" ] && [ ! -L "$1" ] && [ -s "$1" ] &&
+		[ -f "$2" ] && [ ! -L "$2" ] && [ -s "$2" ] &&
+		cat -- "$1" && printf "=\n" && cat -- "$2" && printf "=\n"
+	'
+	_ssu_is_sudo=0
+	[ "$SUDO_USER" ] && _ssu_is_sudo=1
+	_ssu_diff_status=0
+	_ssu_diff=$(
+		as_user /bin/sh -c "$_ssu_reader" sh "$_ssu_before" "$_ssu_after" |
+			LC_ALL=C awk -v is_sudo="$_ssu_is_sudo" "$awk_diff_environ"
+	) || _ssu_diff_status=$?
+	cleanup_active_tmp
+	if [ "$_ssu_diff_status" != 0 ]; then
+		if [ "$_ssu_status" = 0 ]; then
+			log_error "Sourced script did not complete environment capture: \
+$_ssu_script"
+			return 1
+		fi
+		return "$_ssu_status"
+	fi
+	if [ "$_ssu_diff" ]; then
+		eval "$_ssu_diff" || return 1
+	fi
+	return "$_ssu_status"
+}
+
 execute_scripts_for_module() {
 	# 1: module name
 	# 2: scripts to run
@@ -1360,6 +1692,7 @@ execute_scripts_for_module() {
 		log_error "Cannot cd to module $1"
 		return 1
 	}
+	_esm_mod_dir=$PWD
 	group_result=0
 	pause_globbing
 	for script in $2; do
@@ -1394,24 +1727,21 @@ $script_condition_file_status"
 					false
 				fi
 			elif [ "$root_script" ]; then
-				sudo_script sudo_with_environment "$PONT_MODULES_HOME/$1/$script"
+				sudo_script sudo_with_environment "$_esm_mod_dir/$script"
+			elif [ "$3" ]; then
+				source_user_script "$_esm_mod_dir/$script"
+				_esm_sourced_result=$?
+				cd "$_esm_mod_dir" || {
+					log_error "Cannot cd to module $1"
+					[ "$_esm_sourced_result" != 0 ] || _esm_sourced_result=1
+				}
+				(exit "$_esm_sourced_result")
+			elif [ "$SUDO_USER" ]; then
+				sudo_script sudo_as_user "$_esm_mod_dir/$script"
 			else
-				if [ "$SUDO_USER" ]; then
-					sudo_script sudo_as_user "$PONT_MODULES_HOME/$1/$script"
-				else
-					if [ "$3" ]; then
-						set -a
-						# shellcheck disable=SC1090
-						. "$PONT_MODULES_HOME/$1/$script"
-						_esm_sourced_result=$?
-						set +a
-						(exit "$_esm_sourced_result")
-					else
-						(
-							"$PONT_MODULES_HOME/$1/$script"
-						)
-					fi
-				fi
+				(
+					"$_esm_mod_dir/$script"
+				)
 			fi
 			result=$?
 			group_result=$((group_result + result))
@@ -1937,7 +2267,7 @@ $group_fallback_scripts"
 do_hash() {
 	tar --exclude="$(literal_pattern \
 		"$PONT_MODULES_HOME/$1/$PONT_HASHFILE_NAME")" \
-		-c "$PONT_MODULES_HOME/$1" 2>/dev/null | "$HASH_COMMAND"
+		-cf - "$PONT_MODULES_HOME/$1" 2>/dev/null | "$HASH_COMMAND"
 }
 
 do_hash_module() {
@@ -1952,7 +2282,7 @@ hash_module() {
 		if [ "$SUDO_USER" ]; then
 			# shellcheck disable=SC2016
 			sudo_as_user sh -c 'mkdir -p "$(dirname "$4")" &&
-					tar --exclude="$3" -c "$1" 2>/dev/null | $2 > "$4"' \
+					tar --exclude="$3" -cf - "$1" 2>/dev/null | $2 > "$4"' \
 				_ "$PONT_MODULES_HOME/$1" "$HASH_COMMAND" \
 				"$(literal_pattern \
 					"$PONT_MODULES_HOME/$1/$PONT_HASHFILE_NAME")" \
@@ -2174,8 +2504,11 @@ do_yank() {
 	pause_globbing
 	for preset in $expanded_presets; do
 		resume_globbing
-		preset_file_name="$(printf '%s\n' "$preset" |
-			cut -d '+' -f 2-)$PONT_PRESET_EXTENSION"
+		preset_name=$(printf '%s\n' "$preset" | cut -d '+' -f 2-)
+		case $preset_name in
+			'' | */* | . | ..) die "Invalid preset $preset, nothing yanked" ;;
+		esac
+		preset_file_name="$preset_name$PONT_PRESET_EXTENSION"
 		preset_file=$(find "$PONT_PRESETS_HOME" -type f \
 			-name "$(literal_pattern "$preset_file_name")")
 		case $preset_file in
@@ -2193,15 +2526,33 @@ $preset_file"
 "
 	done
 	resume_globbing
-	as_user mkdir -p "$yank_target"
+	for _dy_module in "$@"; do
+		is_module_name "$_dy_module" ||
+			die "Invalid or missing module $_dy_module, nothing yanked"
+	done
+	if [ "${PONT_DRY_FLAG:-0}" = 1 ]; then
+		log_trace "Would create yank target $yank_target"
+	else
+		as_user mkdir -p "$yank_target" ||
+			die "Failed to create yank target $yank_target"
+	fi
 	while [ "$1" ]; do
-		log_info "Yanking $PONT_MODULES_HOME/$1 to $yank_target/$1"
-		as_user cp -r "$PONT_MODULES_HOME/$1" "$yank_target/$1"
+		if [ "${PONT_DRY_FLAG:-0}" = 1 ]; then
+			log_info "Would yank $PONT_MODULES_HOME/$1 to $yank_target/$1"
+		else
+			log_info "Yanking $PONT_MODULES_HOME/$1 to $yank_target/$1"
+			as_user cp -r "$PONT_MODULES_HOME/$1" "$yank_target/$1" ||
+				die "Failed to yank $1 to $yank_target/$1"
+		fi
 		shift
 	done
 	printf '%s' "$yank_preset_files" | while IFS= read -r preset_file; do
-		as_user cp "$preset_file" "$yank_target/${preset_file##*/}"
-	done
+		if [ "${PONT_DRY_FLAG:-0}" = 1 ]; then
+			log_info "Would yank $preset_file to $yank_target/${preset_file##*/}"
+		else
+			as_user cp "$preset_file" "$yank_target/${preset_file##*/}" || exit 1
+		fi
+	done || die "Failed to yank preset to $yank_target"
 }
 
 action_yank() {
@@ -2251,8 +2602,13 @@ IFS='
 '
 # parse_args can only exit its own subshell, so its failure has to be caught
 # here, otherwise execution would fall through to the default install action
-parsed_args=$(parse_args "$_args_with_params" "$@") || exit 1
-call_with_lines interpret_args "$parsed_args"
+_pont_parsed_args=$(parse_args "$_args_with_params" "$@") || exit 1
+config_files=
+call_with_lines prescan_args "$_pont_parsed_args"
+call_with_lines load_config_files "$config_files"
+IFS='
+'
+call_with_lines interpret_args "$_pont_parsed_args"
 
 # if nothing is selected, ask for modules
 if [ "${PONT_CONFIG_FLAG:-0}" = 1 ] || [ $# -eq 0 ]; then

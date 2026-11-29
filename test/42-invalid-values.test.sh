@@ -24,3 +24,5 @@ done
 for option in -l --log --log-level; do
 	expect_refused "Invalid loglevel: bogus" "$option" bogus
 done
+expect_refused "Invalid config file: $missing" --config-file "$missing"
+expect_refused "Invalid config file: $PONT_TARGET" --config-file "$PONT_TARGET"
