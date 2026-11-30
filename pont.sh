@@ -1486,7 +1486,7 @@ function skip_var(n, v) {
 		n ~ /^(GROUPS|FUNCNAME|HISTCMD|MACHTYPE|OSTYPE|HOSTTYPE|ERRNO|TMOUT|SRANDOM)$/ ||
 		n ~ /^(PWD|OLDPWD|_|SHLVL|IFS|PPID|UID|EUID|GID|EGID|LINENO|RANDOM|SECONDS|OPTIND|OPTARG|OPTERR)$/ ||
 		n ~ /^(PIPESTATUS|EPOCHSECONDS|EPOCHREALTIME|PS1|PS2|PS4|USER|LOGNAME|HOME)$/ ||
-		n ~ /^_(pont|esm|sus|ssu|cps|ec|svv|cwl|lcf|scf|pa|dy|im|pt|cs|sp|atf|ht|srpm|wscf|rsk|sokim|wnsf|cscf|wuscf|dee|ee|wrs|ac|ale|gap)_/ ||
+		n ~ /^_(pont|esm|sus|ssu|cps|ec|svv|cwl|lcf|scf|pa|dy|im|pt|cs|sp|atf|ht|srpm|wscf|rsk|sokim|wnsf|cscf|wuscf|dee|ee|em|wrs|ac|ale|gap)_/ ||
 		n ~ /^(_globbing_paused|_args_with_params|HASH_COMMAND|_hashfile|_module|fresh_hash|script_condition)$/ ||
 		n ~ /^(C_RESET|C_RED|C_GREEN|C_YELLOW|C_BLUE|C_CYAN|DOTFILES_HOME|PONT_TARGET|PONT_MODULES_HOME|PONT_PRESETS_HOME|PONT_TEMPLATE_HOME)$/ ||
 		n ~ /^(PONT_HASH_HOME|PONT_HASHFILE_NAME|PONT_ROOT_FLAG|PONT_PACKAGE_MANAGER_SCRIPTS_FLAG|PONT_PACKAGE_MANAGERS|PONT_DRY_FLAG)$/ ||
