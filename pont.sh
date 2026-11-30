@@ -346,7 +346,7 @@ sudo_flavor=
 resolved=
 expanded_presets=
 entries_selected=
-final_module_list=
+unset final_module_list
 expand_abstract_only=
 failed_modules=0
 
@@ -2141,7 +2141,7 @@ $final_module_list"
 
 action_expand_default_if_not_yet() {
 	# If no expansion happened at this point, execute the default one
-	[ ! "$final_module_list" ] && "$PONT_DEFAULT_EXPANSION_ACTION"
+	[ "${final_module_list+set}" ] || "$PONT_DEFAULT_EXPANSION_ACTION"
 }
 
 action_expand_none() {
