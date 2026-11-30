@@ -1458,16 +1458,8 @@ Skipping. $condition"
 $_dee_entry"
 			fi
 			case "$_dee_entry" in
-				+*) # presets
-					# printed for a yank action, expand_entries separates them
-					get_entry "$1"
-					call_with_lines do_expand_entries \
-						"$(in_preset "$(get_entry "$1" | cut -c2-)")"
-					;;
-				:*) # tags
-					call_with_lines do_expand_entries \
-						"$(has_tag "$(get_entry "$1" | cut -c2-)")"
-					;;
+				+*) get_entry "$1" && expand_members "$_dee_entry" in_preset ;;
+				:*) expand_members "$_dee_entry" has_tag ;;
 				*) # modules
 					if [ "${expand_abstract_only:-0}" = 0 ]; then
 						call_with_lines do_expand_entries \
@@ -1482,6 +1474,12 @@ $_dee_entry"
 		fi
 		shift
 	done
+}
+
+expand_members() {
+	_em_members=$("$2" "${1#?}")
+	[ "$_em_members" ] || log_warning "Entry matches nothing: $1"
+	call_with_lines do_expand_entries "$_em_members"
 }
 
 # Sets final_module_list and expanded_presets. do_expand_entries runs in a
