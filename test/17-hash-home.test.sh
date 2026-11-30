@@ -40,7 +40,8 @@ echo hash >"$PONT_HASH_HOME/ghost.tarhash"
 echo note >"$PONT_HASH_HOME/notes"
 echo kept >"$PONT_TARGET/victim.tarhash"
 installed=$(./pont.sh -I)
-$COVERAGE ./pont.sh -q -r ../victim
+$COVERAGE ./pont.sh -q -r ../victim 2>/dev/null &&
+	fail "pont exited with 0 for -r of ../victim, which is not a module"
 sync
 [ "$installed" = "package_manager_scripts" ] ||
 	fail "Installed list not correct: $installed"
@@ -49,7 +50,8 @@ sync
 
 # A name that leaves the modules folder is not a module. ../target is the
 # folder $PONT_TARGET. Its hash would be $PONT_TARGET/target.tarhash
-$COVERAGE ./pont.sh -q -fx ../target
+$COVERAGE ./pont.sh -q -fx ../target 2>/dev/null &&
+	fail "pont exited with 0 for -fx of ../target, which is not a module"
 sync
 [ ! -e "$PONT_TARGET/target.tarhash" ] ||
 	fail "Install wrote a hash outside PONT_HASH_HOME"
@@ -57,8 +59,10 @@ sync
 # . and .. are not modules, also without PONT_HASH_HOME
 echo kept >"$PONT_MODULES_HOME/.tarhash"
 echo kept >"$PONT_MODULES_HOME/../.tarhash"
-PONT_HASH_HOME='' $COVERAGE ./pont.sh -q -r .
-PONT_HASH_HOME='' $COVERAGE ./pont.sh -q -r ..
+PONT_HASH_HOME='' $COVERAGE ./pont.sh -q -r . 2>/dev/null &&
+	fail "pont exited with 0 for -r of ., which is not a module"
+PONT_HASH_HOME='' $COVERAGE ./pont.sh -q -r .. 2>/dev/null &&
+	fail "pont exited with 0 for -r of .., which is not a module"
 sync
 [ -e "$PONT_MODULES_HOME/.tarhash" ] ||
 	fail "Removal of . deleted the hash of the modules folder"

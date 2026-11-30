@@ -261,13 +261,19 @@ modules with large dependency trees.
 
 A module whose stow fails, for example because a real file is in the way of a
 link, fails like a module whose install script fails. Before pont stows a
-package, it simulates the restow with `stow -n -R`. If the simulation fails,
-for example on a conflict, the package keeps its links. pont deletes the
-`.tarhash` of the module, so `-I` and `-O` no longer list it. `-i` and `-o`
-select it only as a dependency of a module that they select. A later run that
-selects the module tries it again. A deprecated module is tried again only
-with `-f`. pont runs the other modules, then exits with 1 when a module failed,
-such as on a failed stow or script, or a syntax error in its `.condition`.
+package, it simulates the restow with `stow -n -R`. If the simulation fails, for
+example on a conflict, the package keeps its links. pont deletes the `.tarhash`
+of the module, so `-I` and `-O` no longer list it. `-i` and `-o` select it only
+as a dependency of a module that they select. A later run that selects the
+module tries it again. A deprecated module is tried again only with `-f`. pont
+runs the other modules, then exits with 1 when a module failed, such as on a
+failed stow or script, or a syntax error in its `.condition`.
+
+pont also exits with 1 after one of these errors:
+
+- a name to install, update or remove that matches no module, such as a
+  selected name or a dependency
+- a syntax error in the condition of a dependency, preset or tag entry
 
 > The `.tarhash` file marks a module installed.
 
@@ -649,8 +655,8 @@ Dependencies can be conditional. After the dependency statement you can put
 a `?`. Everything after the first `?`, up to a comment, will be `eval`d in a
 subshell and then `test`ed, under `sudo` in a shell of `$SUDO_USER`. If it's
 not true, the dependency will be skipped.
-On a syntax error in the condition, pont logs an error and skips the
-dependency.
+On a syntax error in the condition, pont logs an error, skips the dependency
+and exits with 1 at the end of the run.
 
 An example usecase for this would be the counterpart of the
 [fallback section](#Fallback). There I defined how that module should build

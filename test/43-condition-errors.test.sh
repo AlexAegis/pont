@@ -89,14 +89,14 @@ condition_error_missing ? if true
 condition_error_after ? exit 0
 condition_error_name ? [ -n "$1" ]
 EOF
-$COVERAGE ./pont.sh -eL condition_error_entries >/dev/null 2>&1
-result=$(./pont.sh -eL condition_error_entries 2>/dev/null) ||
-	fail "The expansion failed: $result"
+$COVERAGE ./pont.sh -eL condition_error_entries >/dev/null 2>&1 &&
+	fail "The expansion exited with 0 after a syntax error in an entry"
+result=$(./pont.sh -eL condition_error_entries 2>/dev/null) || true
 [ "$result" = "condition_error_after
 condition_error_name
 condition_error_entries" ] ||
 	fail "The expansion of entries with conditions selected: $result"
-output=$(./pont.sh -eL condition_error_entries 2>&1 >/dev/null)
+output=$(./pont.sh -eL condition_error_entries 2>&1 >/dev/null) || true
 expected='Syntax error in the condition of entry condition_error_missing.'
 printf '%s\n' "$output" | grep -qF "$expected Skipping. if true" ||
 	fail "The expansion did not log the syntax error: $output"

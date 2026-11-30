@@ -1436,7 +1436,7 @@ do_expand_entries() {
 		eval_condition "$condition" "$@" || _dee_condition_status=$?
 		if [ "$_dee_condition_status" = 2 ]; then
 			_dee_entry=$(get_entry "$1")
-			log_error "Syntax error in the condition of entry $_dee_entry. \
+			module_failed "Syntax error in the condition of entry $_dee_entry. \
 Skipping. $condition"
 			shift
 			continue
@@ -1485,7 +1485,8 @@ expand_members() {
 # Sets final_module_list and expanded_presets. do_expand_entries runs in a
 # subshell, so it prints both, presets with their + prefix.
 expand_entries() {
-	_ee_lines=$(do_expand_entries "$@")
+	_ee_lines=$(_ee_failed=$failed_modules && do_expand_entries "$@" &&
+		[ "$failed_modules" = "$_ee_failed" ]) || module_failed
 	final_module_list=$(printf '%s\n' "$_ee_lines" | grep -v '^+')
 	expanded_presets=$(printf '%s\n' "$_ee_lines" | grep '^+')
 }
@@ -1574,7 +1575,7 @@ update_modules() {
 	log_info "Updating modules $*"
 	while [ "$1" ]; do
 		if ! is_module_name "$1"; then
-			log_error "Module $1 not found. Skipping"
+			module_failed "Module $1 not found. Skipping"
 			shift
 			continue
 		fi
@@ -1600,7 +1601,7 @@ remove_modules() {
 	log_trace "Removing modules $*"
 	while [ "$1" ]; do
 		if ! is_module_name "$1"; then
-			log_error "Module $1 not found. Skipping"
+			module_failed "Module $1 not found. Skipping"
 			shift
 			continue
 		fi
@@ -1733,6 +1734,7 @@ stow_failed() {
 }
 
 module_failed() {
+	[ "$#" = 0 ] || log_error "$@"
 	failed_modules=$((failed_modules + 1))
 }
 
@@ -1976,8 +1978,7 @@ check_module_condition() {
 # Logs why module $1 is skipped, after check_module_condition failed
 log_module_condition_skip() {
 	if [ "$condition_status" = 2 ]; then
-		log_error "Syntax error in the condition of $1. Skipping. $condition"
-		module_failed
+		module_failed "Syntax error in the condition of $1. Skipping. $condition"
 	else
 		log_info "Condition on $1 failed. Skipping. $condition"
 	fi
@@ -1990,7 +1991,7 @@ execute_modules() {
 		new_hash=
 		log_trace "Checking if module exists: $PONT_MODULES_HOME/$1"
 		if ! is_module_name "$1"; then
-			log_error "Module $1 not found. Skipping"
+			module_failed "Module $1 not found. Skipping"
 			shift
 			continue
 		fi
@@ -2059,8 +2060,7 @@ execute_modules() {
 				# Calculate fresh hash on success
 				hash_module "$1"
 			else
-				log_error "Installation failed $1"
-				module_failed
+				module_failed "Installation failed $1"
 				[ "${PONT_DRY_FLAG:-0}" = 1 ] || [ ! -e "$(hashfile_of "$1")" ] ||
 					rm "$(hashfile_of "$1")"
 			fi
