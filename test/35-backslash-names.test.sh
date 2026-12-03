@@ -8,11 +8,13 @@ set -e
 name='backslash_names\tname'
 module="$PONT_MODULES_HOME/$name"
 preset="$PONT_PRESETS_HOME/backslash_names\\bpreset.preset"
-trap 'rm -rf "$module" "$preset"' EXIT
+yank_preset="$PONT_PRESETS_HOME/backslash_names\\byank.preset"
+trap 'rm -rf "$module" "$preset" "$yank_preset"' EXIT
 trap 'trap "" HUP INT TERM; exit 1' HUP INT TERM
 mkdir -p "$module"
 printf '%s\n' 'backslash_names\btag' >"$module/.tags"
 printf '%s\n' "$name" >"$preset"
+printf '%s\n' 'base' >"$yank_preset"
 printf '%s\n' stale >"$module/.tarhash"
 : >"$module/.deprecated"
 hash_home="$PONT_TARGET/backslash_names_hashes"
@@ -40,8 +42,8 @@ for shell in sh dash bash; do
 	done
 	yank="$PONT_TARGET/backslash_names_yank_$shell"
 	mkdir -p "$yank"
-	"$shell" "$pont" -y "$yank" '+backslash_names\bpreset' >/dev/null 2>&1
-	[ -e "$yank/backslash_names\\bpreset.preset" ] ||
+	"$shell" "$pont" -y "$yank" '+backslash_names\byank' >/dev/null 2>&1
+	[ -e "$yank/backslash_names\\byank.preset" ] ||
 		fail "$shell did not copy the preset"
 	logs=$("$shell" "$pont" -v -nL ':backslash_names\btag' 2>&1 >/dev/null)
 	logs="$logs

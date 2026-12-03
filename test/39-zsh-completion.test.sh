@@ -92,9 +92,22 @@ expect_option() {
 }
 expect_option 'pont --expand-selected' --expand-selected
 expect_option 'pont --yank-expanded' --yank-expanded
+expect_option 'pont --config-f' --config-file
 expect_option 'pont -\?' '-?'
 expect_option 'pont -r --rem' --remove
 expect_option 'pont --ren' --rename
+for line in 'pont --config-file ' 'pont --config-file='; do
+	result=$(cd "$folders" && list_completions "$line")
+	[ "$result" = "file
+link
+one
+two" ] || fail "Completed '$line' as: $result"
+done
+cwd_rc="$PONT_TARGET/cwd_rc"
+mkdir -p "$cwd_rc"
+printf ': >"%s/pwned"\n' "$cwd_rc" >"$cwd_rc/.pontrc"
+(cd "$cwd_rc" && list_completions 'pont ' >/dev/null)
+[ ! -e "$cwd_rc/pwned" ] || fail "Completion executed ./.pontrc"
 expect_entries() {
 	entries_line=$1
 	entries_listed=$2
