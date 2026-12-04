@@ -2234,7 +2234,7 @@ ask_entries() {
 		printf '%s\n' "$all_presets" | sed -e '/^$/d' -e 's/^/+/'
 		printf '%s\n' "$all_tags" | sed -e '/^$/d' -e 's/^/:/'
 		printf '%s\n' "$all_modules"
-	)")
+	)") || die "whiptail failed${entries_selected:+: $entries_selected}"
 }
 
 execute_queue() {
