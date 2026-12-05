@@ -441,10 +441,11 @@ get_all_installed_modules() {
 		[ ! "$all_modules" ] && get_all_modules
 		all_installed_modules=$(find "$PONT_HASH_HOME" -maxdepth 1 \
 			-mindepth 1 -type f -name "*$PONT_HASHFILE_NAME" -size +0c \
-			2>/dev/null | sed 's|.*/||' | while IFS= read -r _hashfile; do
-			_module=${_hashfile%"$PONT_HASHFILE_NAME"}
-			module_exists "$_module" && printf '%s\n' "$_module"
-		done | sort)
+			2>/dev/null | sed 's|.*/||' |
+			while IFS= read -r _hashfile; do
+				_module=${_hashfile%"$PONT_HASHFILE_NAME"}
+				module_exists "$_module" && printf '%s\n' "$_module"
+			done | sort)
 	else
 		# shellcheck disable=SC2016 # a sed expression
 		all_installed_modules=$(find "$PONT_MODULES_HOME" -maxdepth 2 \
