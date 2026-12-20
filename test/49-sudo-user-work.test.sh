@@ -139,17 +139,49 @@ ran_as_user "stow" "stow -S"
 ran_as_user "mkdir of the target" "mkdir -p $out/missing_target"
 ran_as_user "hash" "sh -c mkdir -p"
 
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-git init -q "$out/dotfiles"
+real_git=$(command -v git)
+cat >"$stubs/git" <<EOF
+#!/bin/sh
+if [ -n "\${PONT_HASHFILE_NAME:-}" ] && [ "\$HOME" = "$out/root-home" ]; then
+	printf 'git ran with root HOME: %s\\n' "\$*" >>"$out/git-as-root"
+	exit 1
+fi
+exec "$real_git" "\$@"
+EOF
+chmod +x "$stubs/git"
+printf '[protocol "file"]\n\tallow = always\n' >"$out/gitconfig"
+export GIT_CONFIG_GLOBAL="$out/gitconfig" GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME=pont GIT_AUTHOR_EMAIL=pont@localhost
+export GIT_COMMITTER_NAME=pont GIT_COMMITTER_EMAIL=pont@localhost
+git init -q --initial-branch=master "$out/sub-origin"
+printf 's1\n' >"$out/sub-origin/f"
+git -C "$out/sub-origin" add f
+git -C "$out/sub-origin" commit -q -m s1
+git init -q --initial-branch=master "$out/super-origin"
+git -C "$out/super-origin" submodule -q add -b master \
+	"$out/sub-origin" modules/sub
+git -C "$out/super-origin" commit -q -m init
+git clone -q "$out/super-origin" "$out/dotfiles"
+printf 's2\n' >"$out/sub-origin/f"
+git -C "$out/sub-origin" add f
+git -C "$out/sub-origin" commit -q -m s2
 mkdir "$out/yank"
 echo sudo_user_work >"$preset"
 HOME="$out/root-home" SUDO_USER="$user" DOTFILES_HOME="$out/dotfiles" \
 	$COVERAGE ./pont.sh -q -p -y "$out/yank" +sudo_user_work_preset \
 	>"$out/pull-output" 2>&1 ||
 	fail "pont -p -y failed: $(cat "$out/pull-output")"
+[ ! -e "$out/git-as-root" ] ||
+	fail "A git call ran with root HOME: $(cat "$out/git-as-root")"
+[ "$(git -C "$out/dotfiles/modules/sub" branch --show-current)" = master ] ||
+	fail "submodule did not attach to master under sudo"
+[ "$(cat "$out/dotfiles/modules/sub/f")" = s2 ] ||
+	fail "submodule did not update under sudo"
 [ -e "$out/yank/sudo_user_work/1.user.sh" ] || fail "-y copied no module"
-ran_as_user "git pull" "git -C $out/dotfiles pull"
-ran_as_user "submodule update" "git -C $out/dotfiles submodule update --init"
+ran_as_user "git pull" \
+	"git -c submodule.recurse=false -C $out/dotfiles pull --ff-only"
+ran_as_user "submodule update" \
+	"git -c submodule.recurse=false -C $out/dotfiles submodule update --init --remote -- :(literal)modules/sub"
 ran_as_user "mkdir of the yank target" "mkdir -p $out/yank"
 ran_as_user "copy of the module" "cp -r $module $out/yank/sudo_user_work"
 ran_as_user "copy of the preset" \

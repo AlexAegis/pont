@@ -650,7 +650,7 @@ show_help() {
                                  scripts before running them, except in
                                  subfolders with their own .git, such as
                                  submodules and nested clones.
--p, --pull-dotfiles           -- Perform git pull on the dotfiles home folder
+-p, --pull-dotfiles           -- Pull dotfiles and fast-forward submodules
 -u, --update                  -- Run all scripts starting with u in the
                                  selected modules.
 -x, --execute, --install      -- Run init scripts, stow configs, then run
@@ -1222,13 +1222,12 @@ eval_condition() {
 }
 
 pull_dotfiles() {
-	log_trace "Performing git pull on DOTFILES_HOME ($DOTFILES_HOME)"
-	if [ -d "$DOTFILES_HOME/.git" ]; then
-		as_user git -C "$DOTFILES_HOME" pull
-		as_user git -C "$DOTFILES_HOME" submodule update --init
-	else
-		log_error "DOTFILES_HOME ($DOTFILES_HOME) is not a git folder"
-	fi
+	(
+		unset IFS
+		# shellcheck source=/dev/null
+		. "$script_location/lib/pull.sh"
+		pont_pull_dotfiles "$DOTFILES_HOME"
+	) || die "Failed to pull dotfiles"
 }
 
 # Prints the condition segment of a script name

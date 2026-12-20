@@ -417,8 +417,8 @@ Under `sudo`, pont runs the following as `$SUDO_USER`, with the `HOME` of that
 user:
 
 - the `user` scripts, stow, the module `Makefile` and the hash of a module
-- the `mkdir` of a missing stow target, the `git pull` and
-  `git submodule update` of `-p` and the copies of `-y` and `-Y`
+- the `mkdir` of a missing stow target, the `git` commands of `-p` and the
+  copies of `-y` and `-Y`
 - each condition of an entry in `.dependencies` or in a preset
   ([Conditional dependencies](#Conditional-dependencies)), of a
   [module](#Conditional-modules) and in the
