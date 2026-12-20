@@ -105,11 +105,10 @@ pont_pull_config_branch() {
 			--get "submodule.$2.branch" 2>/dev/null) || pp_cb_branch=
 	fi
 	if [ "$pp_cb_branch" = . ]; then
-		pp_cb_branch=$(pont_pull_git -C "$1" symbolic-ref --quiet \
-			--short HEAD 2>/dev/null) || {
+		if ! pp_cb_branch=$(pont_pull_git -C "$1" symbolic-ref --quiet --short HEAD 2>/dev/null); then
 			log_error "Submodule $2 tracks '.', but superproject HEAD is detached"
 			return 1
-		}
+		fi
 	fi
 	printf '%s\n' "$pp_cb_branch"
 }
