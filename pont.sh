@@ -703,9 +703,9 @@ show_help() {
                                  is no longer matching a freshly calculated
                                  one. Useful for batch refreshing modules
                                  after modifying them.
--d, --dry                     -- Disables modifications. No stowing, no script
-                                 execution. Useful for testing flag
-                                 combinations.
+-d, --dry                     -- Skips stowing, module scripts, Makefiles,
+                                 yank copies and hash changes. pontrc, entry
+                                 and .condition code, -p, -X and -C still run.
 -w, --wet                     -- Enabled modifications. Stowing, Script
                                  execution. On by default.
 -b, --skip-base               -- Skip the base modules when expanding selection

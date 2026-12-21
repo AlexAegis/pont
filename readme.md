@@ -680,12 +680,26 @@ executed earlier.
 
 #### Conditional dependencies
 
-Dependencies can be conditional. After the dependency statement you can put
-a `?`. Everything after the first `?`, up to a comment, will be `eval`d in a
-subshell and then `test`ed, under `sudo` in a shell of `$SUDO_USER`. If it's
-not true, the dependency will be skipped.
-On a syntax error in the condition, pont logs an error, skips the dependency
-and exits with 1 at the end of the run.
+Dependencies and preset entries can be conditional. Put a `?` after the entry.
+Everything after the first `?`, up to a comment, is shell code by design.
+`pont` runs it in a subshell (under `sudo`, in a shell of `$SUDO_USER` as
+[Second segment, privileges](#Second-segment,-privileges) describes) and keeps
+the entry when its exit status is `0`.
+
+`pont` runs `?` entry conditions whenever it resolves entries, including
+listings such as `-eL` or `-nL` and dry runs with `-d` (`--dry`):
+
+- full expansion (`-e`, `-a`, `-i`, `-o`, `-Y` and the default queue when no
+  action is given): entries in `.dependencies` and presets, plus selected
+  arguments and `PONT_BASE_MODULES` (unless `-b` is set) for `-e`, `-Y` and no
+  action
+- abstract-only expansion (`-n`, `-f` and the default expansion of `-x`, `-u`,
+  `-r` and `-y` unless `PONT_DEFAULT_EXPANSION_ACTION` is changed): preset
+  entries and conditional arguments
+
+Only resolve trusted dotfiles and module trees. On a syntax error in the
+condition, `pont` logs an error, skips the entry and exits with `1` at the end
+of the run.
 
 An example usecase for this would be the counterpart of the
 [fallback section](#Fallback). There I defined how that module should build
@@ -743,11 +757,13 @@ some of your modules might end up depending on them for convinience.
 Instead of marking each dependency with a condition, the module itself can be.
 For this, create a file name `.condition` in the modules root. Its lines, with
 comments and the blanks at either end removed as in
-[`.dependencies`](#Dependencies), will be `eval`d in a subshell before
+[`.dependencies`](#Dependencies), run as shell code in a subshell before
 executing anything in the module, under `sudo` in a shell of `$SUDO_USER`. So
-not even `init` will run if `.condition` is false. [Remove](#Remove) describes
-how `-r` handles an installed module whose `.condition` fails. On a syntax
-error in `.condition`, pont logs an error and skips the module.
+not even `init` will run if `.condition` is false. `.condition` runs during
+`-x` (or the default install action), `-u` and `-r`, including with `-d`
+(`--dry`). [Remove](#Remove) describes how `-r` handles an installed module
+whose `.condition` fails. On a syntax error in `.condition`, `pont` logs an
+error and skips the module.
 
 ### Tags
 
