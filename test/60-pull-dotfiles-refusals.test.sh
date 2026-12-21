@@ -143,6 +143,73 @@ DOTFILES_HOME="$scratch/c" $COVERAGE ./pont.sh -q -p 2>/dev/null &&
 	fail "feature branch with custom remote switched branch"
 
 clone_fresh
+git -C "$scratch/c" config -f .gitmodules submodule.duplicate.path modules/sub
+DOTFILES_HOME="$scratch/c" $COVERAGE ./pont.sh -q -p 2>/dev/null &&
+	fail "duplicate submodule path exited 0"
+[ "$(cat "$scratch/c/modules/sub/f")" = s1 ] ||
+	fail "updated ambiguous submodule"
+
+clone_fresh
+git -C "$scratch/c" config -f .gitmodules submodule.modules/sub.branch 'master
+'
+DOTFILES_HOME="$scratch/c" $COVERAGE ./pont.sh -q -p 2>/dev/null &&
+	fail "branch ending in newline exited 0"
+[ "$(cat "$scratch/c/modules/sub/f")" = s1 ] ||
+	fail "updated submodule on truncated branch"
+
+refuse_source() {
+	if DOTFILES_HOME="$scratch/c" $COVERAGE ./pont.sh -q --list-sources \
+		>"$scratch/table" 2>/dev/null; then
+		fail "Listed $1"
+	fi
+	[ ! -s "$scratch/table" ] || fail "Partial table for $1"
+	if DOTFILES_HOME="$scratch/c" $COVERAGE ./pont.sh -q -p >/dev/null 2>&1; then
+		fail "Pulled $1"
+	fi
+	[ "$(git -C "$scratch/c/modules/sub" rev-parse HEAD)" = "$initial" ] ||
+		fail "Changed checkout for $1"
+}
+
+initial=$(git -C "$scratch/super-origin" rev-parse HEAD:modules/sub)
+clone_fresh
+git -C "$scratch/c" config -f .gitmodules --unset submodule.modules/sub.url
+refuse_source "missing URL"
+git -C "$scratch/c" config -f .gitmodules submodule.modules/sub.url 'one
+two'
+refuse_source "multiline URL"
+clone_fresh
+git -C "$scratch/c" config submodule.modules/sub.active false
+git -C "$scratch/c" config -f .gitmodules submodule.modules/sub.branch 'master
+'
+refuse_source "inactive submodule with invalid branch"
+clone_fresh
+git -C "$scratch/c" config -f .gitmodules --unset submodule.modules/sub.branch
+printf '[submodule "modules/sub"]\n\tbranch\n' >>"$scratch/c/.gitmodules"
+refuse_source "valueless branch"
+clone_fresh
+printf '[submodule "modules/sub"]\n\tbranch\n' >>"$scratch/c/.git/config"
+refuse_source "valueless local branch"
+
+git clone -q "$scratch/sub-origin" "$scratch/other"
+git -C "$scratch/other" checkout -q --detach "$initial"
+clone_fresh
+mv "$scratch/c/modules/sub" "$scratch/c/original"
+ln -s "$scratch/other" "$scratch/c/modules/sub"
+refuse_source "symlinked checkout"
+clone_fresh
+mv "$scratch/c/modules" "$scratch/c/original"
+mkdir "$scratch/outside"
+mv "$scratch/other" "$scratch/outside/sub"
+ln -s "$scratch/outside" "$scratch/c/modules"
+refuse_source "symlinked parent directory"
+
+clone_fresh
+mv "$scratch/c/.git" "$scratch/c/.metadata"
+ln -s .metadata "$scratch/c/.git"
+DOTFILES_HOME="$scratch/c" $COVERAGE ./pont.sh -q -p
+[ "$(cat "$scratch/c/modules/sub/f")" = s2 ] || fail "Failed to update with linked Git metadata"
+
+clone_fresh
 rm -f "$scratch/c/.gitmodules"
 DOTFILES_HOME="$scratch/c" $COVERAGE ./pont.sh -q -p 2>/dev/null &&
 	fail "unmapped 160000 gitlink without .gitmodules exited 0"

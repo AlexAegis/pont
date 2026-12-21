@@ -91,6 +91,7 @@ expect_option() {
 	esac
 }
 expect_option 'pont --expand-selected' --expand-selected
+expect_option 'pont --list-sou' --list-sources
 expect_option 'pont --yank-expanded' --yank-expanded
 expect_option 'pont --config-f' --config-file
 expect_option 'pont -\?' '-?'

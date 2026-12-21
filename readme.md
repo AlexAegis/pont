@@ -286,7 +286,7 @@ Modules that are already installed can be forced to be reinstalled using the
 ### Listing installed modules
 
 Installed modules can be listed and `sort`ed using the `-I` or
-`--list-installed` flags. These flags makes `pont` exit immediately.
+`--list-installed` flags. These flags make `pont` exit immediately.
 
 ```sh
 pont -I
@@ -297,6 +297,32 @@ Tip: use `wc -l` to count the result of these queries
 ```sh
 pont -I | wc -l
 ```
+
+### Listing module sources
+
+`pont --list-sources` prints a tab-separated table and exits before running
+queued actions. It reads local Git data after loading the usual configuration
+files. It does not fetch or initialize submodules.
+
+Each row describes one submodule in the dotfiles index, including inactive
+submodules. The table excludes submodules tracked inside another repository.
+
+- `path`: checkout path relative to `DOTFILES_HOME`.
+- `repository`: URL from `.gitmodules` without URL user information, query
+  or fragment. SSH paths such as `git@example.org:org/repo` keep the username.
+- `tracked_branch`: branch used by `pont -p`. Git configuration overrides
+  `.gitmodules`. A `.` selects the current dotfiles branch. `(default)` means
+  the remote chooses the branch.
+- `revision`: full commit ID of the checkout's `HEAD` or `uninitialized`.
+- `module`: first directory under `PONT_MODULES_HOME` on the checkout path.
+  A submodule inside a module belongs to that module.
+- `installed`: `yes` if `pont -I` lists the module, `no` otherwise.
+  Both `module` and `installed` show `n/a` outside the modules directory.
+
+The command fails without printing the table if it cannot read a checkout,
+resolve a `.` branch or match a submodule to its declaration. Both the listing
+and `pont -p` reject conflicted submodule entries, ambiguous paths and control
+characters in paths or branch names.
 
 ### Listing available modules
 

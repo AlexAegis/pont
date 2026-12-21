@@ -48,6 +48,7 @@ function _pont {
 	   '(-v --verbose)'{-v,--verbose}'[log level 0 (trace)]' \
 	   '(-q --quiet)'{-q,--quiet}'[log level 3 (error)]' \
 	   '(-I --list-installed)'{-I,--list-installed}'[List all installed modules then exit]' \
+	   '--list-sources[List Git submodules and installation status]' \
 	   '(-A --list-modules)'{-A,--list-modules}'[List all modules then exit]' \
 	   '(-D --list-deprecated)'{-D,--list-deprecated}'[List all deprecated modules then exit]' \
 	   '(-P --list-presets)'{-P,--list-presets}'[List all presets then exit]' \

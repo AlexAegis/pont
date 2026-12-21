@@ -633,6 +633,7 @@ show_help() {
 -v, --verbose                 -- log level 0 (trace)
 -q, --quiet                   -- log level 3 (error)
 -I, --list-installed          -- List all installed modules then exit
+    --list-sources            -- List Git submodules and installation status
 -A, --list-modules            -- List all modules then exit
 -D, --list-deprecated         -- List all deprecated modules then exit
 -P, --list-presets            -- List all presets then exit
@@ -1007,6 +1008,12 @@ interpret_args() {
 			-I | --list-installed)
 				action_list_installed_modules
 				exit 0
+				;;
+			--list-sources)
+				# shellcheck source=/dev/null
+				. "$script_location/lib/sources.sh"
+				action_list_sources
+				exit $?
 				;;
 			-A | --list-modules)
 				action_list_modules

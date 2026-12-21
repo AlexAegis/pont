@@ -9,6 +9,13 @@ for pont_variable in $(env | sed -n 's/^\(PONT_[A-Za-z0-9_]*\)=.*/\1/p' |
 	unset "$pont_variable"
 done
 
+git_variables=$(git rev-parse --local-env-vars) || exit 1
+while IFS= read -r git_variable; do
+	unset "$git_variable"
+done <<EOF
+$git_variables
+EOF
+
 export DOTFILES_HOME="$script_dir/"
 export PONT_MODULES_HOME="$script_dir/modules"
 export PONT_PRESETS_HOME="$script_dir/presets"

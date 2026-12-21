@@ -146,6 +146,9 @@ if [ -n "\${PONT_HASHFILE_NAME:-}" ] && [ "\$HOME" = "$out/root-home" ]; then
 	printf 'git ran with root HOME: %s\\n' "\$*" >>"$out/git-as-root"
 	exit 1
 fi
+if [ "\${GIT_NO_LAZY_FETCH:-}" = 1 ]; then
+	printf '%s\\n' "\$*" >>"$out/offline-git"
+fi
 exec "$real_git" "\$@"
 EOF
 chmod +x "$stubs/git"
@@ -171,6 +174,10 @@ HOME="$out/root-home" SUDO_USER="$user" DOTFILES_HOME="$out/dotfiles" \
 	$COVERAGE ./pont.sh -q -p -y "$out/yank" +sudo_user_work_preset \
 	>"$out/pull-output" 2>&1 ||
 	fail "pont -p -y failed: $(cat "$out/pull-output")"
+HOME="$out/root-home" SUDO_USER="$user" DOTFILES_HOME="$out/dotfiles" \
+	$COVERAGE ./pont.sh -q --list-sources >"$out/sources"
+grep -q '^modules/sub' "$out/sources" || fail "No submodule listed under sudo"
+grep -q 'rev-parse .*HEAD' "$out/offline-git" || fail "Missing offline HEAD check under sudo"
 [ ! -e "$out/git-as-root" ] ||
 	fail "A git call ran with root HOME: $(cat "$out/git-as-root")"
 [ "$(git -C "$out/dotfiles/modules/sub" branch --show-current)" = master ] ||
