@@ -805,11 +805,18 @@ not stow the package. The module then fails like a module whose stow fails.
 
 ### Second segment, condition
 
-Just like packages, the second segment can be prefixed with `$`. In this case
-`pont` checks if that variable is set or not. If it's not prefixed, it will
-check with `command -v` if that it's a valid executable. As for scripts, a
-variable name comes after the `$`. For another `$` segment, pont logs an error
-and skips the package.
+The second segment can be a variable condition (`$var` or `!$var`) or a command
+name:
+
+- `$var`: matches when `var` is set and not empty.
+- `!$var`: matches when `var` is unset or empty, such as
+  `XDG_CONFIG_HOME.!$wsl.example`.
+- Other segment: matches when `command -v` finds the command, except for
+  `systemctl` on WSL.
+
+On both stow and `-r`, `pont` skips packages whose condition does not match. A
+variable name comes after `$` or `!$`, as after `$` in script names. For any
+other `$` or `!$` segment, `pont` logs an error and skips the package.
 
 ## Presets
 

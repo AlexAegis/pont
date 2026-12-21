@@ -1517,7 +1517,7 @@ function skip_var(n, v) {
 		n ~ /^(GROUPS|FUNCNAME|HISTCMD|MACHTYPE|OSTYPE|HOSTTYPE|ERRNO|TMOUT|SRANDOM)$/ ||
 		n ~ /^(PWD|OLDPWD|_|SHLVL|IFS|PPID|UID|EUID|GID|EGID|LINENO|RANDOM|SECONDS|OPTIND|OPTARG|OPTERR)$/ ||
 		n ~ /^(PIPESTATUS|EPOCHSECONDS|EPOCHREALTIME|PS1|PS2|PS4|USER|LOGNAME|HOME)$/ ||
-		n ~ /^_(pont|esm|ssu|cps|ec|svv|cwl|lcf|scf|dy|im|pt|cs|sp|atf|ht|srpm|wscf|rsk|sokim|wnsf|cscf|wuscf|dee|ee|em|wrs|ac|ale|gap)_/ ||
+		n ~ /^_(pont|esm|ssu|cps|ec|svv|cwl|lcf|scf|dy|im|pt|cs|atf|ht|srpm|wscf|rsk|sokim|wnsf|cscf|wuscf|dee|ee|em|wrs|ac|ale|gap)_/ ||
 		n ~ /^(_globbing_paused|_args_with_params|HASH_COMMAND|_hashfile|_module|fresh_hash|script_condition)$/ ||
 		n ~ /^(C_RESET|C_RED|C_GREEN|C_YELLOW|C_BLUE|C_CYAN|DOTFILES_HOME|PONT_TARGET|PONT_MODULES_HOME|PONT_PRESETS_HOME|PONT_TEMPLATE_HOME)$/ ||
 		n ~ /^(PONT_HASH_HOME|PONT_HASHFILE_NAME|PONT_ROOT_FLAG|PONT_PACKAGE_MANAGER_SCRIPTS_FLAG|PONT_PACKAGE_MANAGERS|PONT_DRY_FLAG)$/ ||
@@ -2110,21 +2110,21 @@ stow_package() {
 
 		if [ "$(basename "$1" | cut -d '.' -f 3)" ]; then
 			stow_condition="$(basename "$1" | cut -d '.' -f 2)"
-			if [ "${stow_condition#\$}" = "$stow_condition" ]; then
-				log_trace "Stow condition $stow_condition is a command"
-				is_installed "$stow_condition" || {
+			(
+				pont_stow_condition_matches() { return 2; } || exit 2
+				# shellcheck source=/dev/null
+				. "$pont_lib_location/stow-condition.sh" || exit 2
+				pont_stow_condition_matches "$stow_condition" "$(basename "$1")"
+				case $? in 0) exit 0 ;; 1) exit 3 ;; *) exit 2 ;; esac
+			)
+			case $? in
+				0) ;;
+				3)
 					shift
 					continue
-				}
-			elif ! _sp_value=$(segment_variable_value "$stow_condition"); then
-				log_error "Not a variable name in the condition of package \
-$(basename "$1"). Skipping."
-				shift
-				continue
-			elif [ ! "$_sp_value" ]; then
-				shift
-				continue
-			fi
+					;;
+				*) die "Failed to load stow condition helper" ;;
+			esac
 		fi
 
 		log_trace "Do stowing $1"
