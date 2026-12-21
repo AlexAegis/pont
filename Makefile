@@ -6,7 +6,7 @@ MAKEFLAGS += -j1 # explicitly run on a single thread,
 # more would cause problems on coverage report merging
 
 SHELL := /bin/sh
-COV_COM:='kcov --include-pattern=pont.sh,/lib/pull.sh,/lib/permissions.sh,/lib/submodules.sh,/lib/sources.sh --exclude-pattern=coverage coverage'
+COV_COM:='kcov --include-pattern=pont.sh,/lib/pull.sh,/lib/permissions.sh,/lib/submodules.sh,/lib/sources.sh,/lib/home.sh --exclude-pattern=coverage coverage'
 
 all_tests := $(basename $(wildcard test/*.test.sh))
 all_lint_formats := $(addsuffix .lint, sh dash bash ksh)

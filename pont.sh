@@ -53,14 +53,12 @@ is_installed() {
 }
 
 get_home() {
-	# This solution returns the home folder of the original invoker of sudo
-	if is_installed getent; then
-		getent passwd "${SUDO_USER:-$USER}" | cut -d: -f6
-	else
-		# On MINGW getent is not available, but elevated privileges don't
-		# change the home folder either, so this should be enough
-		echo "$HOME"
-	fi
+	(
+		unset IFS
+		# shellcheck source=/dev/null
+		. "$pont_lib_location/home.sh"
+		pont_get_home
+	)
 }
 
 # Sets sudo_flavor to sudo-rs or sudo, if it is not set yet
@@ -148,8 +146,64 @@ sudo_kept_variables() {
 	}'
 }
 
+# A name without a slash is in the current folder or, in bash, was found
+# through PATH. Keep the case out of $(...): bash 3.2 ends $(...) at the ) of
+# a case pattern.
+script_folder=.
+case $0 in
+	*/*) script_folder=${0%/*} ;;
+	*)
+		if ! [ -e "$0" ] && script_path=$(command -v -- "$0"); then
+			case $script_path in */*) script_folder=${script_path%/*} ;; esac
+		fi
+		;;
+esac
+script_location=$(
+	CDPATH='' cd -- "${script_folder:-/}" || exit
+	pwd
+)
+# if it has been installed
+set +a
+unset pont_lib_location
+lib_dir=$(CDPATH='' cd -P -- "${script_folder:-/}" && pwd -P && printf .) ||
+	exit 1
+lib_dir=${lib_dir%?.}
+lib_file=${lib_dir%/}/${0##*/}
+lib_hops=40
+while [ "$lib_hops" -gt 0 ] && [ -L "$lib_file" ]; do
+	lib_hops=$((lib_hops - 1))
+	lib_parent=${lib_file%/*}
+	lib_dir=$(CDPATH='' cd -P -- "${lib_parent:-/}" && pwd -P && printf .) ||
+		exit 1
+	lib_dir=${lib_dir%?.}
+	lib_link=$(readlink "$lib_file" && printf .) || exit 1
+	lib_link=${lib_link%?.}
+	case $lib_link in
+		/*) lib_file=$lib_link ;;
+		*) lib_file=${lib_dir%/}/$lib_link ;;
+	esac
+done
+[ ! -L "$lib_file" ] || exit 1
+lib_parent=${lib_file%/*}
+lib_dir=$(CDPATH='' cd -P -- "${lib_parent:-/}" && pwd -P && printf .) || exit 1
+lib_dir=${lib_dir%?.}
+pont_lib_location=${lib_dir%/}/lib
+unset script_folder script_path lib_file lib_parent lib_dir lib_link lib_hops
+set -a
+if [ -L "$script_location/pont" ]; then
+	script_link_location=$(readlink "$script_location/pont")
+	if ! [ "${script_link_location#\/}" = "$script_link_location" ]; then
+		# absolute link
+		script_location="$script_link_location"
+	else
+		# relative link
+		script_location="$script_location/$script_link_location"
+	fi
+	script_location=${script_location%\/*} # cut filename
+fi
+
 # Environment
-user_home=$(get_home)
+user_home=$(get_home) || exit 1
 uname_result="$(uname -s)"
 
 case "${uname_result}" in
@@ -169,36 +223,6 @@ XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-"$user_home/.cache/run"}
 XDG_BIN_HOME=${XDG_BIN_HOME:-"$user_home/.local/bin"}
 
 # Environmental config
-
-# A name without a slash is in the current folder or, in bash, was found
-# through PATH. Keep the case out of $(...): bash 3.2 ends $(...) at the ) of
-# a case pattern.
-script_folder=.
-case $0 in
-	*/*) script_folder=${0%/*} ;;
-	*)
-		if ! [ -e "$0" ] && script_path=$(command -v -- "$0"); then
-			case $script_path in */*) script_folder=${script_path%/*} ;; esac
-		fi
-		;;
-esac
-script_location=$(
-	cd "$script_folder" || exit
-	pwd
-)
-unset script_folder script_path
-# if it has been installed
-if [ -L "$script_location/pont" ]; then
-	script_link_location=$(readlink "$script_location/pont")
-	if ! [ "${script_link_location#\/}" = "$script_link_location" ]; then
-		# absolute link
-		script_location="$script_link_location"
-	else
-		# relative link
-		script_location="$script_location/$script_link_location"
-	fi
-	script_location=${script_location%\/*} # cut filename
-fi
 
 ## This where the packages will be stowed to. Can also be set with -t
 PONT_TARGET=${PONT_TARGET:-"$user_home"}
@@ -1011,7 +1035,7 @@ interpret_args() {
 				;;
 			--list-sources)
 				# shellcheck source=/dev/null
-				. "$script_location/lib/sources.sh"
+				. "$pont_lib_location/sources.sh"
 				action_list_sources
 				exit $?
 				;;
@@ -1233,7 +1257,7 @@ pull_dotfiles() {
 	(
 		unset IFS
 		# shellcheck source=/dev/null
-		. "$script_location/lib/pull.sh"
+		. "$pont_lib_location/pull.sh"
 		pont_pull_dotfiles "$DOTFILES_HOME"
 	) || die "Failed to pull dotfiles"
 }
@@ -1502,7 +1526,7 @@ function skip_var(n, v) {
 		n ~ /^(PONT_CONDITIONFILE_NAME|PONT_CLASHFILE_NAME|PONT_TAGSFILE_NAME|PONT_LOG_LEVEL|PONT_DEFAULT_EXPANSION_ACTION)$/ ||
 		n ~ /^(old_hash|new_hash|condition|condition_status|module_applies|remove_count|script_kind|group|action|base_module|old_ifs)$/ ||
 		n ~ /^(env_scripts_in_module|init_scripts_in_module|scripts_in_module|groups_in_module|group_scripts|group_scripts_to_run|group_scripts_without_fallback|group_fallback_scripts|update_scripts_in_module|remove_scripts_in_module)$/ ||
-		n ~ /^(all_modules|all_presets|all_installed_modules|all_outdated_modules|all_deprecated_modules|all_tags|yank_target|sudo_flavor|resolved|expanded_presets|entries_selected|final_module_list|expand_abstract_only|failed_modules|execution_queue|group_result|total_result|user_home|config_files|script_location|script|result|root_script|script_privilege|script_condition_file_status|stow_mode|stow_condition|yank_preset_files|preset|preset_name|preset_file|preset_file_name)$/ ||
+		n ~ /^(all_modules|all_presets|all_installed_modules|all_outdated_modules|all_deprecated_modules|all_tags|yank_target|sudo_flavor|resolved|expanded_presets|entries_selected|final_module_list|expand_abstract_only|failed_modules|execution_queue|group_result|total_result|user_home|config_files|script_location|pont_lib_location|script|result|root_script|script_privilege|script_condition_file_status|stow_mode|stow_condition|yank_preset_files|preset|preset_name|preset_file|preset_file_name)$/ ||
 		(n ~ /^(PATH|SHELL|MAKEFLAGS|GNUMAKEFLAGS|MFLAGS)$/ && is_sudo) ||
 		(n == "PATH" && v == "") ||
 		v ~ /^\(\)/ ||
@@ -2417,7 +2441,7 @@ action_fix_permissions() {
 	(
 		unset IFS
 		# shellcheck source=/dev/null
-		. "$script_location/lib/permissions.sh"
+		. "$pont_lib_location/permissions.sh"
 		pont_fix_permissions "$PONT_MODULES_HOME"
 	)
 }
@@ -2632,7 +2656,7 @@ if [ "$PONT_FIX_PERMISSIONS" = 1 ]; then
 	execution_queue=$(
 		unset IFS
 		# shellcheck source=/dev/null
-		. "$script_location/lib/permissions.sh"
+		. "$pont_lib_location/permissions.sh"
 		pont_schedule_fix_permissions "$execution_queue"
 	) || die "Failed to schedule permission fix"
 fi

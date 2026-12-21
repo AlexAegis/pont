@@ -1,7 +1,7 @@
 #!/bin/sh
 
 # shellcheck source=/dev/null
-. "${script_location:?}/lib/submodules.sh"
+. "${pont_lib_location:-${script_location:?}/lib}/submodules.sh"
 
 pont_source_repository() {
 	ps_address=${1%%[?#]*}
