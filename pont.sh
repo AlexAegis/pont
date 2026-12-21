@@ -646,10 +646,11 @@ show_help() {
                                  directory. (By default it turns on the
                                  feature, but if it was turned on by
                                  the environment it turns it off.)
--X, --toggle-fix-permissions  -- Adds user execute permissions to all module
-                                 scripts before running them, except in
-                                 subfolders with their own .git, such as
-                                 submodules and nested clones.
+-X, --toggle-fix-permissions  -- Adds user execute permissions to executed
+                                 module scripts and #! shell scripts before
+                                 non-pull actions, except in subfolders with
+                                 their own .git, such as submodules and nested
+                                 clones.
 -p, --pull-dotfiles           -- Pull dotfiles and fast-forward submodules
 -u, --update                  -- Run all scripts starting with u in the
                                  selected modules.
@@ -2406,11 +2407,12 @@ execute_modules() {
 ## Actions
 
 action_fix_permissions() {
-	# Files under another .git, such as a submodule, belong to that repository
-	log_info "Fixing permissions in $PONT_MODULES_HOME... "
-	find "$PONT_MODULES_HOME" -mindepth 1 -type d -exec test -e '{}/.git' \; \
-		-prune -o -type f -regex '.*\.\(sh\|zsh\|bash\|fish\|dash\)' \
-		-exec chmod u+x {} +
+	(
+		unset IFS
+		# shellcheck source=/dev/null
+		. "$script_location/lib/permissions.sh"
+		pont_fix_permissions "$PONT_MODULES_HOME"
+	)
 }
 
 action_clean_symlinks() {
@@ -2619,10 +2621,18 @@ fi
 [ ! "$execution_queue" ] &&
 	enqueue "action_expand_selected" "action_execute_modules"
 
+if [ "$PONT_FIX_PERMISSIONS" = 1 ]; then
+	execution_queue=$(
+		unset IFS
+		# shellcheck source=/dev/null
+		. "$script_location/lib/permissions.sh"
+		pont_schedule_fix_permissions "$execution_queue"
+	) || die "Failed to schedule permission fix"
+fi
+
 log_trace "Execution queue:
 $execution_queue"
 
-[ "$PONT_FIX_PERMISSIONS" = 1 ] && action_fix_permissions
 # shellcheck disable=SC2086
 execute_queue $execution_queue
 

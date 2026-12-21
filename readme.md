@@ -210,9 +210,10 @@ PONT_PRESET_EXTENSION=".preset"
 ```sh
 # Will always remove broken symlinks after execution in PONT_TARGET
 PONT_CLEAN_SYMLINKS=1
-# Makes it always execute `chmod u+x` on '.*.(sh|zsh|bash|fish|dash)' files in
-# the modules, except in subfolders with their own .git, such as submodules and
-# nested clones. I use it so when making scripts I don't have to deal with it.
+# Makes it execute `chmod u+x` before non-pull actions on executed module
+# scripts and '.*.(sh|zsh|bash|fish|dash)' files starting with `#!` that lack
+# owner execute permission, except in subfolders with their own .git, such as
+# submodules and nested clones. Sourced shell files without `#!` stay untouched.
 PONT_FIX_PERMISSIONS=1
 ```
 
@@ -856,8 +857,11 @@ ls -l script.sh
 Or let `pont` automatically fix them by using the `-X` or
 `--toggle-fix-permissions` flags. **Or** by setting the
 `PONT_FIX_PERMISSIONS=` variable manually to `1` in your environment or
-`pontrc` file. It skips subfolders with their own .git, such as submodules; set
-those modes in their own repository.
+`pontrc` file. It runs before non-pull actions (not before `-p`) and updates
+executed module `.sh` scripts and `*.(sh|zsh|bash|fish|dash)` files starting
+with `#!` that lack owner execute permission. Sourced shell files without `#!`
+stay untouched. Subfolders with their own `.git`, such as submodules, are
+skipped; set those modes in their own repository.
 
 ## Far plans
 
