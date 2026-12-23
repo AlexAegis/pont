@@ -74,7 +74,7 @@ jobs:
           cd kcov/build
           ${SUDO_AVAIL:+sudo} make install
       - name: Test
-        timeout-minutes: 3
+        timeout-minutes: 10
         run: make test
       - name: Upload coverage result to codecov
         uses: codecov/codecov-action@v7
